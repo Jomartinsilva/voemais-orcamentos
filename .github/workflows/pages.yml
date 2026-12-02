@@ -14,17 +14,31 @@ concurrency:
   group: pages
   cancel-in-progress: false
 
+# Em 2 etapas separadas: quando eram seguidas na mesma etapa, a publicação às vezes não achava o pacote recém-enviado
+# ("Found 0 artifact(s)"; actions/deploy-pages, relato 451). Se ainda assim falhar, espera 30 s e tenta publicar de novo, sem
+# reenviar o pacote. Para repetir à mão, use "Run workflow" (execução nova); "Re-run" acha 2 pacotes e falha.
 jobs:
-  publicar:
+  empacotar:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
           path: .
+
+  publicar:
+    needs: empacotar
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url || steps.deploy2.outputs.page_url }}
+    steps:
       - id: deploy
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+      - if: steps.deploy.outcome == 'failure'
+        run: sleep 30
+      - id: deploy2
+        if: steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v4
